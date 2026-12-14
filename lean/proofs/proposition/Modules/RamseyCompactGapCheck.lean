@@ -60,7 +60,7 @@ def representativeBlock (v : GapRepresentative) (s n : ℕ) : Bool :=
   (((List.range' s n).flatMap fun j =>
     (List.range j).flatMap fun i =>
       (List.range (j-i)).map fun w => (i,j,w)).all fun (i,j,w) =>
-        bitsCellBound v.period v.sample i j w (v.numerator*(10*(j-i))/v.denominator))
+        natCellBound v.period v.sample i j w (v.numerator*(10*(j-i))/v.denominator))
 
 theorem representativeBlock_append (v : GapRepresentative) (s m n : ℕ)
     (h₁ : representativeBlock v s m = true)
@@ -80,7 +80,7 @@ theorem representative_valid_of_blocks (v : GapRepresentative)
       (v.numerator : ℤ)*10) = true)
     (hCells : representativeBlock v 0 21 = true) :
     v.valid = true := by
-  simp only [GapRepresentative.valid, GapCertificate.valid, bitsUpper]
+  simp only [GapRepresentative.valid, GapCertificate.valid, natUpper]
   rw [hPeriod, hBounds, hWitness, hZero]
   have hc := hCells
   unfold representativeBlock at hc

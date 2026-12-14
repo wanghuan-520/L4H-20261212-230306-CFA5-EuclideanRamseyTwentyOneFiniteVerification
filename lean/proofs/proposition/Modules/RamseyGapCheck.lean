@@ -47,20 +47,9 @@ def natCellBound (p sample i j w bound : ℕ) : Bool :=
   | [] => false
   | first :: tail => natGapBound (10*(j-i)*p) bound 0 first tail
 
-def coverBits (bound : ℕ) (xs : List ℕ) : ℕ :=
-  xs.foldl (fun bits x => bits ||| (((1 <<< bound)-1) <<< x)) 0
-
-def bitsCover (circumference bound : ℕ) (xs : List ℕ) : Bool :=
-  let bits := coverBits bound xs
-  let modulus := 1 <<< circumference
-  decide ((bits ||| (bits >>> circumference)) % modulus = modulus - 1)
-
-def bitsCellBound (p sample i j w bound : ℕ) : Bool :=
-  bitsCover (10*(j-i)*p) bound ((List.range 21).map (natResidue p sample i j w))
-
-def bitsUpper (p sample num den : ℕ) : Bool :=
+def natUpper (p sample num den : ℕ) : Bool :=
   decide (zeroGap p sample * (den : ℤ) ≤ (num : ℤ)*10) &&
-    (cellIndices 21).all fun (i,j,w) => bitsCellBound p sample i j w (num*(10*(j-i))/den)
+    (cellIndices 21).all fun (i,j,w) => natCellBound p sample i j w (num*(10*(j-i))/den)
 
 inductive GapCertificate where
   | accepted (numerator denominator i j shift : ℕ)
@@ -74,7 +63,7 @@ def GapCertificate.valid (p sample : ℕ) : GapCertificate → Bool
   | .accepted num den i j w =>
       decide (0 < den ∧ j < 21 ∧ i < j ∧ w < j-i ∧ num ≤ ((p-1)/4)*den) &&
       decide (intGapCore p sample i j w * (den : ℤ) = (num : ℤ)*(10*((j : ℤ)-i))) &&
-      bitsUpper p sample num den
+      natUpper p sample num den
   | .rejected i j w =>
       decide (j < 21 ∧ i < j ∧ w < j-i) &&
       !natCellBound p sample i j w (10*(j-i)*((p-1)/4))

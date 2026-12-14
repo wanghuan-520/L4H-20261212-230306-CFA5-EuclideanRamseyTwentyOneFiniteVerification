@@ -1518,10 +1518,6 @@ private theorem natCellBound_iff {p sample i j w bound : ℕ}
   | cons first tail =>
     simpa only [natCellBound, he] using natGapBound_int (10*(j-i)*p) bound first tail
 
-private def natUpper (p sample num den : ℕ) : Bool :=
-  decide (zeroGap p sample * (den : ℤ) ≤ (num : ℤ)*10) &&
-    (cellIndices 21).all fun (i,j,w) => natCellBound p sample i j w (num*(10*(j-i))/den)
-
 private theorem natUpper_iff {p sample num den : ℕ} (hp : 9 ≤ p) (hd : 0 < den) :
     natUpper p sample num den = true ↔ intUpper p sample num den = true := by
   unfold natUpper intUpper
@@ -1539,145 +1535,6 @@ private theorem natUpper_iff {p sample num den : ℕ} (hp : 9 ≤ p) (hd : 0 < d
   rfl
 
 
-private theorem coverBits_aux (bound i start : ℕ) (xs : List ℕ) :
-    (xs.foldl (fun bits x => bits ||| (((1 <<< bound)-1) <<< x)) start).testBit i = true ↔
-      start.testBit i = true ∨ ∃ x ∈ xs, x ≤ i ∧ i < x+bound := by
-  induction xs generalizing start with
-  | nil => simp
-  | cons x xs ih =>
-    rw [List.foldl_cons, ih]
-    rw [show (1 : ℕ) <<< bound = 2^bound by simp [Nat.shiftLeft_eq]]
-    simp only [Nat.testBit_or, Bool.or_eq_true, Nat.testBit_shiftLeft, Bool.and_eq_true,
-      Nat.testBit_two_pow_sub_one, decide_eq_true_eq]
-    constructor
-    · rintro ((hs | ⟨hx, hd⟩) | hw)
-      · exact Or.inl hs
-      · exact Or.inr ⟨x, List.mem_cons_self, hx, by omega⟩
-      · obtain ⟨y, hy, hyi, hd⟩ := hw
-        exact Or.inr ⟨y, List.mem_cons_of_mem x hy, hyi, hd⟩
-    · rintro (hs | ⟨y, hy, hyi, hd⟩)
-      · exact Or.inl (Or.inl hs)
-      · rcases List.mem_cons.mp hy with rfl | hy
-        · exact Or.inl (Or.inr ⟨hyi, by omega⟩)
-        · exact Or.inr ⟨y, hy, hyi, hd⟩
-
-private theorem coverBits_hit (bound i : ℕ) (xs : List ℕ)
-    (h : (coverBits bound xs).testBit i = true) :
-    ∃ x ∈ xs, x ≤ i ∧ i < x+bound := by
-  unfold coverBits at h
-  simpa using (coverBits_aux bound i 0 xs).mp h
-
-
-private theorem bitsCover_sound {circumference bound : ℕ} {xs : List ℕ}
-    (h : bitsCover circumference bound xs = true)
-    (hRange : ∀ r ∈ xs, r < circumference) {i : ℕ} (hi : i < circumference)
-    (hb : bound ≤ i) :
-    ∃ r ∈ xs, r ≤ i ∧ i < r+bound := by
-  let bits := coverBits bound xs
-  have he : (bits ||| (bits >>> circumference)) % (2^circumference) = 2^circumference-1 := by
-    simpa [bitsCover, bits, Nat.shiftLeft_eq] using h
-  have bitEq := congrArg (fun b : ℕ => b.testBit i) he
-  simp only [Nat.testBit_mod_two_pow, Nat.testBit_two_pow_sub_one, decide_eq_true hi,
-    Bool.true_and, Nat.testBit_or, Nat.testBit_shiftRight, Bool.or_eq_true] at bitEq
-  rcases bitEq with hHere | hWrap
-  · exact coverBits_hit _ _ _ hHere
-  · obtain ⟨r, hr, _, hClose⟩ := coverBits_hit _ _ _ hWrap
-    have hr' := hRange r hr
-    omega
-
-private theorem natGapBound_of_hits {period bound first : ℕ} {tail : List ℕ}
-    (hSorted : (first::tail).Pairwise (· ≤ ·))
-    (hRange : ∀ x ∈ first::tail, x < period)
-    (hHits : ∀ i, first ≤ i → bound ≤ i → i < period →
-      ∃ x ∈ first::tail, x ≤ i ∧ i < x+bound) :
-    natGapBound period bound 0 first tail = true := by
-  induction tail generalizing first with
-  | nil =>
-    simp only [natGapBound, Nat.add_zero, decide_eq_true_eq]
-    by_contra! h
-    obtain ⟨x,hx,_,hClose⟩ := hHits (first+bound) (by omega) (by omega) (by omega)
-    have he : x = first := by simpa using hx
-    omega
-  | cons next rest ih =>
-    have hPair := List.pairwise_cons.mp hSorted
-    have hNext : next ≤ bound+first := by
-      by_contra! h
-      have hEdge : next < period := hRange next (by simp)
-      obtain ⟨x,hx,hx0,hClose⟩ := hHits (first+bound) (by omega) (by omega) (by omega)
-      rcases List.mem_cons.mp hx with he | he
-      · omega
-      · have hLe : next ≤ x := by
-          rcases List.mem_cons.mp he with he' | hIn
-          · simp [he']
-          · exact (List.pairwise_cons.mp hPair.2).1 _ hIn
-        omega
-    simp only [natGapBound, Bool.and_eq_true, decide_eq_true_eq]
-    refine ⟨hNext, ih hPair.2 (fun x hx => hRange x (List.mem_cons_of_mem _ hx)) ?_⟩
-    intro i hni hbi hip
-    have hf : first ≤ next := hPair.1 _ (by simp)
-    obtain ⟨x,hx,hxi,hClose⟩ := hHits i (hf.trans hni) hbi hip
-    rcases List.mem_cons.mp hx with he | hIn
-    · exact ⟨next, by simp, hni, by omega⟩
-    · exact ⟨x,hIn,hxi,hClose⟩
-
-
-private theorem bitsCellBound_sound {p sample i j w bound : ℕ}
-    (hp : 9 ≤ p) (hij : i < j) (hw : w ≤ j-i)
-    (h : bitsCellBound p sample i j w bound = true) :
-    intGapCore p sample i j w ≤ bound := by
-  let raw := (List.range 21).map (natResidue p sample i j w)
-  let period := 10*(j-i)*p
-  have hP : 0 < period :=
-    Nat.mul_pos (Nat.mul_pos (by decide) (Nat.sub_pos_of_lt hij)) (by omega)
-  have hRawRange (x : ℕ) (hx : x ∈ raw) : x < period := by
-    obtain ⟨k,_,rfl⟩ := List.mem_map.mp hx
-    exact Nat.mod_lt _ hP
-  change bitsCover period bound raw = true at h
-  apply (natCellBound_iff hp hij.le hw).mp
-  have hCount : (natValues p sample i j w).length = 21 := by
-    simp [natValues, List.length_insertionSort]
-  have hSort : (natValues p sample i j w).Pairwise (· ≤ ·) :=
-    List.pairwise_insertionSort (· ≤ ·) _
-  have hMem (x : ℕ) : x ∈ natValues p sample i j w ↔ x ∈ raw :=
-    List.mem_insertionSort _
-  cases he : natValues p sample i j w with
-  | nil => simp [he] at hCount
-  | cons first tail =>
-    simp only [natCellBound, he]
-    have hSorted : (first::tail).Pairwise (· ≤ ·) := he ▸ hSort
-    have hMem' (x : ℕ) : x ∈ first::tail ↔ x ∈ raw := he ▸ hMem x
-    apply natGapBound_of_hits (period := period) (bound := bound) hSorted
-      (fun x hx => hRawRange x ((hMem' x).mp hx))
-    intro i _ hbi hip
-    obtain ⟨x,hx,hxi,hClose⟩ := bitsCover_sound h hRawRange hip hbi
-    exact ⟨x,(hMem' x).mpr hx,hxi,hClose⟩
-
-
-private theorem bitsUpper_sound {p sample num den : ℕ} (hp : 9 ≤ p) (hd : 0 < den)
-    (h : bitsUpper p sample num den = true) : intUpper p sample num den = true := by
-  unfold bitsUpper at h
-  unfold intUpper
-  have hParts : (decide (zeroGap p sample * (den : ℤ) ≤ (num : ℤ)*10) = true) ∧
-      ((cellIndices 21).all fun (i,j,w) =>
-        bitsCellBound p sample i j w (num*(10*(j-i))/den)) = true := by
-    simpa only [Bool.and_eq_true] using h
-  obtain ⟨hZero,hCells⟩ := hParts
-  simp only [Bool.and_eq_true]
-  refine ⟨hZero, List.all_eq_true.mpr ?_⟩
-  rintro ⟨i,j,w⟩ hm
-  obtain ⟨_,hij,hw⟩ := cellIndices_mem.mp hm
-  have hBit : bitsCellBound p sample i j w (num*(10*(j-i))/den) = true :=
-    List.all_eq_true.mp hCells (i,j,w) hm
-  have hGap := bitsCellBound_sound (p := p) (sample := sample) (i := i) (j := j)
-    (w := w) (bound := num*(10*(j-i))/den) hp hij hw.le hBit
-  rw [Int.natCast_ediv, Int.le_ediv_iff_mul_le (by exact_mod_cast hd : (0:ℤ) < den)] at hGap
-  apply decide_eq_true
-  push_cast [Nat.cast_sub hij.le] at hGap
-  exact hGap
-
-
-
-
 private theorem GapCertificate.sound {p sample : ℕ} (hp : 9 ≤ p) (cert : GapCertificate)
     (hv : cert.valid p sample = true) :
     match cert.gap with
@@ -1690,7 +1547,7 @@ private theorem GapCertificate.sound {p sample : ℕ} (hp : 9 ≤ p) (cert : Gap
     obtain ⟨⟨⟨hd,hj,hi,hw,hBound⟩,hExact⟩,hUpper⟩ := hv
     change _ = (num : ℚ)/den ∧ (num : ℚ)/den ≤ _
     refine ⟨intMax_cert hp' hd (cellIndices_mem.mpr ⟨hj,hi,hw⟩)
-      (bitsUpper_sound hp hd hUpper) hExact, ?_⟩
+      ((natUpper_iff hp hd).mp hUpper) hExact, ?_⟩
     apply (div_le_iff₀ (by exact_mod_cast hd : (0:ℚ) < den)).mpr
     exact_mod_cast hBound
   | rejected i j w =>
