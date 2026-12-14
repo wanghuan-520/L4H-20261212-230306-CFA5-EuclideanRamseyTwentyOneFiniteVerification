@@ -24,12 +24,29 @@ def CoverageInterval.rational (v : CoverageInterval) : ℕ × ℕ × ℚ × ℚ 
 def CoverageInterval.covers (v : CoverageInterval) (a b : ℕ) : Bool :=
   decide (integralIntervalCovers a b v.period v.redWidth v.denominator v.lower v.upper)
 
-def coverageIndex (code : Char) : ℕ :=
-  if code.toNat ≥ 'a'.toNat then code.toNat-'a'.toNat else 26+(code.toNat-'0'.toNat)
+def coverageChunkValid (intervals : Array CoverageInterval)
+    (exceptions : List (ℕ × ℕ)) (a start : ℕ) (codes : List ℕ) : Bool :=
+  (codes.zipIdx start).all (fun (index,b) =>
+    if decide (a.Coprime b ∧ 175*a+11*b<5775) && !exceptions.contains (a,b) then
+      (intervals[index]?).any (fun v => v.covers a b)
+    else true)
 
 def coverageRowValid (intervals : Array CoverageInterval)
-    (exceptions : List (ℕ × ℕ)) (a : ℕ) (codes : String) : Bool :=
-  (codes.toList.zipIdx 1).all (fun (code,b) =>
-    if decide (a.Coprime b ∧ 175*a+11*b<5775) && !exceptions.contains (a,b) then
-      (intervals[coverageIndex code]?).any (fun v => v.covers a b)
-    else true) && decide (codes.toList.length = 524)
+    (exceptions : List (ℕ × ℕ)) (a : ℕ) (codes : List ℕ) : Bool :=
+  coverageChunkValid intervals exceptions a 1 codes && decide (codes.length = 524)
+
+theorem coverageChunkValid_append (intervals : Array CoverageInterval)
+    (exceptions : List (ℕ × ℕ)) (a start : ℕ) (xs ys : List ℕ)
+    (hx : coverageChunkValid intervals exceptions a start xs = true)
+    (hy : coverageChunkValid intervals exceptions a (start + xs.length) ys = true) :
+    coverageChunkValid intervals exceptions a start (xs ++ ys) = true := by
+  simp only [coverageChunkValid] at *
+  rw [List.zipIdx_append, List.all_append, hx, hy]
+  rfl
+
+theorem coverageRowValid_of_chunks (intervals : Array CoverageInterval)
+    (exceptions : List (ℕ × ℕ)) (a : ℕ) (codes : List ℕ)
+    (hcheck : coverageChunkValid intervals exceptions a 1 codes = true)
+    (hlen : codes.length = 524) :
+    coverageRowValid intervals exceptions a codes = true := by
+  simp [coverageRowValid, hcheck, hlen]

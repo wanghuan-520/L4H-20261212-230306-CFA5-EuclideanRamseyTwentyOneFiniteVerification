@@ -1,6 +1,6 @@
 import RamseyCoverageBatch29To32
 
-def ramseyCoverageCodes : ℕ → String
+def ramseyCoverageCodes : ℕ → List ℕ
   | 1 => ramseyCoverageCodes1
   | 2 => ramseyCoverageCodes2
   | 3 => ramseyCoverageCodes3
@@ -33,7 +33,7 @@ def ramseyCoverageCodes : ℕ → String
   | 30 => ramseyCoverageCodes30
   | 31 => ramseyCoverageCodes31
   | 32 => ramseyCoverageCodes32
-  | _ => ""
+  | _ => []
 
 theorem ramseyCoverageRow_valid (a : ℕ) (ha : 1 ≤ a) (ha' : a ≤ 32) :
     coverageRowValid ramseyCoverageIntervals ramseyCoverageExceptions a (ramseyCoverageCodes a) = true := by

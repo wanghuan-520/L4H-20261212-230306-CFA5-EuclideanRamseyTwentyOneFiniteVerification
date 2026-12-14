@@ -1443,28 +1443,28 @@ private theorem natValues_eq {p sample i j w : ℕ}
 
 
 private theorem coverageRow_witness {intervals : Array CoverageInterval}
-    {exceptions : List (ℕ × ℕ)} {a b : ℕ} {codes : String}
+    {exceptions : List (ℕ × ℕ)} {a b : ℕ} {codes : List ℕ}
     (hValid : coverageRowValid intervals exceptions a codes = true)
     (hb : 1 ≤ b) (hb' : b ≤ 524) (hCoprime : a.Coprime b)
     (hSum : 175*a+11*b < 5775) (hException : (a,b) ∉ exceptions)
     (hPos : ∀ v ∈ intervals.toList, v.period ≠ 0 ∧ v.denominator ≠ 0) :
     ∃ index : ℕ, ∃ hIndex : index < (intervals.toList.map CoverageInterval.rational).length,
        intervalCovers (a,b) (intervals.toList.map CoverageInterval.rational)[index] := by
-  simp only [coverageRowValid, Bool.and_eq_true, decide_eq_true_eq] at hValid
-  have hLength : codes.toList.length = 524 := hValid.2
-  have hChar : b-1 < codes.toList.length := by omega
-  let code := codes.toList[b-1]
-  have hMember : (code,b) ∈ codes.toList.zipIdx 1 := by
+  simp only [coverageRowValid, coverageChunkValid, Bool.and_eq_true, decide_eq_true_eq] at hValid
+  have hLength : codes.length = 524 := hValid.2
+  have hChar : b-1 < codes.length := by omega
+  let code := codes[b-1]
+  have hMember : (code,b) ∈ codes.zipIdx 1 := by
     apply List.mk_mem_zipIdx_iff_le_and_getElem?_sub.mpr
     exact ⟨hb,List.getElem?_eq_getElem hChar⟩
   have hDecision := List.all_eq_true.mp hValid.1 (code,b) hMember
-  have hAny : (intervals[coverageIndex code]?).any (fun v => v.covers a b) = true := by
+  have hAny : (intervals[code]?).any (fun v => v.covers a b) = true := by
     simpa [hCoprime,hSum,hException] using hDecision
   obtain ⟨v,hv,hCover⟩ := (Option.any_eq_true _ _).mp hAny
   obtain ⟨hi,hEq⟩ := getElem?_eq_some_iff.mp hv
   have hIn : v ∈ intervals.toList := hEq ▸ Array.getElem_mem_toList hi
   have hParams := hPos v hIn
-  refine ⟨coverageIndex code, by simpa using hi, ?_⟩
+  refine ⟨code, by simpa using hi, ?_⟩
   rw [List.getElem_map, Array.getElem_toList, hEq]
   exact (integralIntervalCovers_iff a b v.period v.redWidth v.denominator v.lower v.upper
     hParams.1 hParams.2).mp (of_decide_eq_true hCover)
