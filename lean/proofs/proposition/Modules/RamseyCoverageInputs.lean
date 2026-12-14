@@ -34,4 +34,3 @@ def ramseyCoverageIntervals : Array CoverageInterval := List.toArray [
   ⟨37, 9, 100, 900, 900⟩,
   ⟨39, 9, 100, 950, 950⟩,
   ⟨47, 11, 300, 2249, 2251⟩]
-

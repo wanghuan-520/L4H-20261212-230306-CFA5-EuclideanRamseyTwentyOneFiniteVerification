@@ -361,7 +361,7 @@ def ramseyGapRow61 : List GapCertificate :=
 theorem ramseyGapRow61Valid : gapRowValid 61 ramseyGapRow61 = true := by
   unfold ramseyGapRow61
   try simp only [List.append_assoc]
-  apply gapRow_of_chunk rfl
+  apply gapRow_of_chunk (by simp only [List.length_append]; decide +kernel)
   refine gapChunk_append row61Part0Valid ?_
   refine gapChunk_append row61Part32Valid ?_
   refine gapChunk_append row61Part64Valid ?_

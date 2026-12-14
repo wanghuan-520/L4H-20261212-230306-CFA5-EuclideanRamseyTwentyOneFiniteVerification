@@ -1641,7 +1641,7 @@ private theorem bitsCellBound_sound {p sample i j w bound : ℕ}
   have hSort : (natValues p sample i j w).Pairwise (· ≤ ·) :=
     List.pairwise_insertionSort (· ≤ ·) _
   have hMem (x : ℕ) : x ∈ natValues p sample i j w ↔ x ∈ raw :=
-    List.mem_insertionSort _ 
+    List.mem_insertionSort _
   cases he : natValues p sample i j w with
   | nil => simp [he] at hCount
   | cons first tail =>

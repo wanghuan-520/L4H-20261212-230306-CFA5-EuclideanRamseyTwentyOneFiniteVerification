@@ -23,4 +23,3 @@ def ramseyCoverageCodes12 : String := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 theorem ramseyCoverageRow12 : coverageRowValid ramseyCoverageIntervals
     ramseyCoverageExceptions 12 ramseyCoverageCodes12 = true := by
   decide +kernel
-
