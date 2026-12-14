@@ -1,3 +1,4 @@
+import Mathlib.Tactic.IntervalCases
 import RamseyCompactGapRow65
 
 def ramseyCompactGapRows : ℕ → List CompactGapCertificate

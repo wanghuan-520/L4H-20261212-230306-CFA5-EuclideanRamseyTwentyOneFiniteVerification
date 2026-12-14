@@ -1,4 +1,5 @@
-import Mathlib
+import Mathlib.Data.Rat.Defs
+import Mathlib.Data.List.Sort
 
 def intResidue (p sample i j w k : ℕ) : ℤ :=
   let h : ℤ := (j : ℤ) - i

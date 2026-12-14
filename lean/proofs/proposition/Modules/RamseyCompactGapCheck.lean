@@ -55,3 +55,35 @@ theorem compactGapRow_of_chunk {representatives : Array GapRepresentative} {p : 
     (hChecked : compactGapChunkValid representatives p 0 certificates = true) :
     compactGapRowValid representatives p certificates = true := by
   simp [compactGapRowValid,hLength,hChecked]
+
+def representativeBlock (v : GapRepresentative) (s n : ℕ) : Bool :=
+  (((List.range' s n).flatMap fun j =>
+    (List.range j).flatMap fun i =>
+      (List.range (j-i)).map fun w => (i,j,w)).all fun (i,j,w) =>
+        bitsCellBound v.period v.sample i j w (v.numerator*(10*(j-i))/v.denominator))
+
+theorem representativeBlock_append (v : GapRepresentative) (s m n : ℕ)
+    (h₁ : representativeBlock v s m = true)
+    (h₂ : representativeBlock v (s+m) n = true) :
+    representativeBlock v s (m+n) = true := by
+  unfold representativeBlock at *
+  rw [← List.range'_append_1, List.flatMap_append, List.all_append, h₁, h₂]
+  rfl
+
+theorem representative_valid_of_blocks (v : GapRepresentative)
+    (hPeriod : decide (9 ≤ v.period) = true)
+    (hBounds : decide (0 < v.denominator ∧ v.right < 21 ∧ v.left < v.right ∧
+      v.shift < v.right-v.left ∧ v.numerator ≤ ((v.period-1)/4)*v.denominator) = true)
+    (hWitness : decide (intGapCore v.period v.sample v.left v.right v.shift *
+      (v.denominator : ℤ) = (v.numerator : ℤ)*(10*((v.right : ℤ)-v.left))) = true)
+    (hZero : decide (zeroGap v.period v.sample * (v.denominator : ℤ) ≤
+      (v.numerator : ℤ)*10) = true)
+    (hCells : representativeBlock v 0 21 = true) :
+    v.valid = true := by
+  simp only [GapRepresentative.valid, GapCertificate.valid, bitsUpper]
+  rw [hPeriod, hBounds, hWitness, hZero]
+  have hc := hCells
+  unfold representativeBlock at hc
+  unfold cellIndices
+  rw [List.range_eq_range', hc]
+  rfl
