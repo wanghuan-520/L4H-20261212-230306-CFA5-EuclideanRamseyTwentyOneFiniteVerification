@@ -1,4 +1,4 @@
-import RamseyCoverageCheck
+import RamseyCoverageData
 
 def ramseyIntervals9 : List CoverageInterval := [
   ⟨9, 2, 100, 10, 10⟩,

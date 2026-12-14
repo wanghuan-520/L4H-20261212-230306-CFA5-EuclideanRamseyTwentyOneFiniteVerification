@@ -1,3 +1,4 @@
+-- This dependency keeps certificate checks sequential in the bounded build environment.
 import RamseyGapCheck
 
 structure GapRepresentative where

@@ -1,4 +1,4 @@
-import Mathlib
+import RamseyCompactGapRows
 
 def integralIntervalCovers (a b p s den : ℕ) (lo hi : ℤ) : Prop :=
   let lower := 2*(b : ℤ)*lo-(a : ℤ)*((p : ℤ)-2*(s : ℤ))*den

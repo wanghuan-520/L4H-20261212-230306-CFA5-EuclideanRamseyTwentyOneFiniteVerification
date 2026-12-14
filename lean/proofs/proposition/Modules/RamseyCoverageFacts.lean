@@ -1,4 +1,3 @@
-import RamseyCoverageData
 import RamseyIntervalData
 
 private theorem allIntervalsPositive :

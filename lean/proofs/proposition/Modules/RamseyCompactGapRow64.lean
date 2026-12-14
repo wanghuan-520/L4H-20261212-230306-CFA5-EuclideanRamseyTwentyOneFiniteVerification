@@ -1,4 +1,4 @@
-import RamseyGapRepresentatives
+import RamseyCompactGapRow63
 
 private def compactRow64Part0 : List CompactGapCertificate := [
   .rejected 0 1 0,

@@ -1,4 +1,4 @@
-import RamseyCompactGapCheck
+import RamseyGapRepresentatives52
 
 def ramseyRepresentatives56 : List GapRepresentative := [
   ⟨35, 3, 7, 1, 5, 7, 1⟩,

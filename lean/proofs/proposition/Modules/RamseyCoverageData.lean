@@ -1,10 +1,3 @@
-import RamseyCoverageBatch1To4
-import RamseyCoverageBatch5To8
-import RamseyCoverageBatch9To12
-import RamseyCoverageBatch13To16
-import RamseyCoverageBatch17To20
-import RamseyCoverageBatch21To24
-import RamseyCoverageBatch25To28
 import RamseyCoverageBatch29To32
 
 def ramseyCoverageCodes : ℕ → String

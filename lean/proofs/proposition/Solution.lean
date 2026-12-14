@@ -1,8 +1,5 @@
 import Target
-import RamseyGapCheck
 import RamseyCoverageFacts
-import RamseyCompactGapRows
-import RamseyCompactGapCheck
 
 open scoped Int
 
