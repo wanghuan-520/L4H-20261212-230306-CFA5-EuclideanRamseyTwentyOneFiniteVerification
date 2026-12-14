@@ -1,7 +1,8 @@
 import Target
 import RamseyGapCheck
 import RamseyCoverageFacts
-import RamseyGapRows
+import RamseyCompactGapRows
+import RamseyCompactGapCheck
 
 open scoped Int
 
@@ -1708,19 +1709,257 @@ private theorem GapCertificate.sound {p sample : ℕ} (hp : 9 ≤ p) (cert : Gap
     exact rejected_of_intGap hp' (cellIndices_mem.mpr ⟨hj,hi,hw⟩) hGt
 
 
-private theorem gapRow_valid_at {p sample : ℕ} {certificates : List GapCertificate}
-    (hv : gapRowValid p certificates = true) (hs : sample < 5*p) :
-    ∃ h : sample < certificates.length, (certificates[sample]'h).valid p sample = true := by
-  simp only [gapRowValid, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hv
+private theorem ramsey_residue_scale (s p x : ℝ) (hs : 0 < s) :
+    ramseyResidue (s*p) (s*x) = s*ramseyResidue p x := by
+  have h : (s*x)/(s*p) = x/p := mul_div_mul_left x p hs.ne'
+  unfold ramseyResidue
+  rw [h]
+  ring
+
+private theorem ramsey_fold_max_scale (s : ℝ) (hs : 0 ≤ s)
+    (xs : List ℝ) (a : ℝ) :
+    (xs.map (s*·)).foldl max (s*a) = s * xs.foldl max a := by
+  induction xs generalizing a with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.map_cons, List.foldl_cons, ← mul_max_of_nonneg _ _ hs, ih]
+
+private theorem ramsey_circle_scale (s p : ℝ) (m : ℕ) (u β : ℝ) (hs : 0 < s) :
+    ramseyCircleGap (s*p) m (s*u) (s*β) = s*ramseyCircleGap p m u β := by
+  classical
+  let f : ℝ ↪ ℝ := ⟨(s*·), (strictMono_mul_left_of_pos hs).injective⟩
+  let values := (Finset.range m).image (fun k : ℕ => ramseyResidue p (-u * (k : ℝ)^2 - β*k))
+  let ys := (Finset.range m).image (fun k : ℕ => ramseyResidue (s*p) (-(s*u) * (k : ℝ)^2 -(s*β)*k))
+  have hValues : ys = values.map f := by
+    rw [Finset.map_eq_image, show values = _ from rfl, Finset.image_image]
+    dsimp [ys]
+    congr 1
+    funext k
+    change ramseyResidue (s*p) _ = s*ramseyResidue p _
+    rw [show -(s*u)*(k : ℝ)^2-(s*β)*k = s*(-u*(k:ℝ)^2-β*k) by ring,
+      ramsey_residue_scale s p _ hs]
+  have hSort : values.sort.map f = (values.map f).sort :=
+    StrictMonoOn.map_finsetSort f values ((strictMono_mul_left_of_pos hs).strictMonoOn (↑values : Set ℝ))
+  unfold ramseyCircleGap
+  simp only [Finset.bind_def, Finset.pure_def, Finset.sup_singleton_apply, Finset.image_image]
+  change (((ys.sort.zip ys.sort.tail).map fun e => e.2-e.1) ++
+      [s*p+ys.sort.headD 0-ys.sort.getLastD 0]).foldl max 0 =
+    s * ((((values.sort.zip values.sort.tail).map fun e => e.2-e.1) ++
+      [p+(values.sort (· ≤ ·)).headD 0-(values.sort (· ≤ ·)).getLastD 0]).foldl max 0)
+  rw [hValues, ← hSort]
+  have hTail : (values.sort.map f).tail = values.sort.tail.map f := List.map_tail.symm
+  rw [hTail, List.zip_map, List.map_map]
+  have hHead : (values.sort.map f).headD 0 = s*((values.sort (· ≤ ·)).headD 0) := by
+    cases values.sort <;> simp [f]
+  have hLast : (values.sort.map f).getLastD 0 = s*((values.sort (· ≤ ·)).getLastD 0) := by
+    simp only [List.getLastD_eq_getLast?, List.getLast?_map]
+    cases values.sort.getLast? <;> simp [f]
+  rw [hHead, hLast]
+  have hWrap : s*p+s*(values.sort (· ≤ ·)).headD 0-s*(values.sort (· ≤ ·)).getLastD 0 =
+    s*(p+(values.sort (· ≤ ·)).headD 0-(values.sort (· ≤ ·)).getLastD 0) := by ring
+  rw [hWrap]
+  have hEdge : (fun e : ℝ × ℝ => e.2-e.1) ∘ Prod.map f f =
+      (s*·) ∘ (fun e : ℝ × ℝ => e.2-e.1) := by
+    funext e
+    simp only [Function.comp_apply, Prod.map_fst, Prod.map_snd, f, Function.Embedding.coeFn_mk]
+    ring
+  rw [hEdge, ← List.map_map]
+  rw [show ([s * (p+(values.sort (· ≤ ·)).headD 0-(values.sort (· ≤ ·)).getLastD 0)] : List ℝ) =
+    [p+(values.sort (· ≤ ·)).headD 0-(values.sort (· ≤ ·)).getLastD 0].map (s*·) by rfl, ← List.map_append]
+  rw [show (0 : ℝ) = s*0 by simp, ramsey_fold_max_scale s hs.le]
+  simp
+
+private theorem ramsey_max_scale (s p : ℝ) (m : ℕ) (u : ℝ) (hs : 0 < s)
+    (hb : BddAbove (Set.range (ramseyCircleGap p m u))) :
+    ramseyMaxGap (s*p) m (s*u) = s*ramseyMaxGap p m u := by
+  let e := OrderIso.mulLeft₀ s hs
+  have hRange : Set.range (ramseyCircleGap (s*p) m (s*u)) =
+      e '' Set.range (ramseyCircleGap p m u) := by
+    ext y
+    constructor
+    · rintro ⟨β, rfl⟩
+      refine ⟨ramseyCircleGap p m u (β/s), ⟨β/s,rfl⟩, ?_⟩
+      change s*ramseyCircleGap p m u (β/s) = ramseyCircleGap (s*p) m (s*u) β
+      rw [← ramsey_circle_scale s p m u (β/s) hs, show s*(β/s) = β by field_simp]
+    · rintro ⟨_, ⟨β, rfl⟩, rfl⟩
+      exact ⟨s*β, ramsey_circle_scale s p m u β hs⟩
+  unfold ramseyMaxGap
+  rw [hRange]
+  exact (e.map_csSup' (Set.range_nonempty _) hb).symm
+
+private theorem reflect_augmented_forward {p : ℝ} (hp : 0 < p) {m : ℕ} (hm : 0 < m)
+    {u β a : ℝ} (ha : a ∈ augmentedValues p m u β) :
+    p-a ∈ augmentedValues p m (p/2-u) (-p/2-β) := by
+  rw [mem_augmentedValues] at ha ⊢
+  rcases ha with rfl | ⟨k,hk,ha⟩
+  · right
+    exact ⟨0, hm, by simp [ramseyResidue]⟩
+  · let x := -u*(k : ℝ)^2-β*k
+    let y := -(p/2-u)*(k : ℝ)^2-(-p/2-β)*k
+    change ramseyResidue p x = a at ha
+    obtain ⟨j,hj⟩ := Int.even_mul_pred_self (k : ℤ)
+    have hj' : (k : ℝ)*((k : ℝ)-1) = (j : ℝ)+(j : ℝ) := by exact_mod_cast hj
+    have hxy : x+y = -(j : ℝ)*p := by
+      dsimp [x,y]
+      linear_combination -(p/2)*hj'
+    have hb : 0 ≤ p-a ∧ p-a ≤ p := by
+      have h₁ := residue_nonneg hp x
+      have h₂ := residue_lt hp x
+      rw [ha] at h₁ h₂
+      constructor <;> linarith
+    have hLift : ∃ z : ℤ, y = p-a + (z : ℝ)*p := by
+      refine ⟨-j-⌊x/p⌋-1, ?_⟩
+      push_cast
+      unfold ramseyResidue at ha
+      linear_combination hxy - ha
+    rcases residue_boundary hp hb hLift with h | h
+    · exact Or.inl h
+    · exact Or.inr ⟨k,hk,h⟩
+
+private theorem reflect_augmented_iff {p : ℝ} (hp : 0 < p) {m : ℕ} (hm : 0 < m)
+    (u β a : ℝ) :
+    p-a ∈ augmentedValues p m (p/2-u) (-p/2-β) ↔ a ∈ augmentedValues p m u β := by
+  refine ⟨?_, reflect_augmented_forward hp hm⟩
+  intro h
+  have hr := reflect_augmented_forward hp hm h
+  convert hr using 2 <;> ring
+
+private theorem circle_reflect_bound {p : ℝ} (hp : 0 < p) {m : ℕ} (hm : 0 < m)
+    {u β B : ℝ} (hB : 0 ≤ B) (h : ramseyCircleGap p m u β ≤ B) :
+    ramseyCircleGap p m (p/2-u) (-p/2-β) ≤ B := by
+  rw [augmentedValues_bound hp hm _ _ hB,
+    gaps_bound_iff_empty_intervals (augmentedValues_sorted hp m _ _) hB]
+  intro a ha b hb hab hEmpty
+  have h₁ : p-b ∈ augmentedValues p m u β := by
+    have hr := reflect_augmented_forward hp hm hb
+    convert hr using 2 <;> ring
+  have h₂ : p-a ∈ augmentedValues p m u β := by
+    have hr := reflect_augmented_forward hp hm ha
+    convert hr using 2 <;> ring
+  have h₃ : p-b < p-a := by linarith
+  have hGap := (gaps_bound_iff_empty_intervals (augmentedValues_sorted hp m u β) hB).mp
+    ((augmentedValues_bound hp hm u β hB).mp h) (p-b) h₁ (p-a) h₂ h₃
+    (fun c hc hBetween => hEmpty (p-c) (reflect_augmented_forward hp hm hc)
+      ⟨by linarith [hBetween.2], by linarith [hBetween.1]⟩)
+  linarith
+
+private theorem max_reflect_le {p : ℝ} (hp : 0 < p) {m : ℕ} (hm : 0 < m) (u : ℝ) :
+    ramseyMaxGap p m (p/2-u) ≤ ramseyMaxGap p m u := by
+  have hB : 0 ≤ ramseyMaxGap p m u := by
+    apply le_trans _ (gap_le_maxGap hp m hm u 0)
+    rw [gap_formula]
+    exact foldMax_ge _ 0
+  unfold ramseyMaxGap at ⊢
+  apply csSup_le (Set.range_nonempty _)
+  rintro _ ⟨β,rfl⟩
+  have h := circle_reflect_bound hp hm hB (gap_le_maxGap hp m hm u (-p/2-β))
+  rwa [show -p/2-(-p/2-β) = β by ring] at h
+
+private theorem max_reflect_eq {p : ℝ} (hp : 0 < p) {m : ℕ} (hm : 0 < m) (u : ℝ) :
+    ramseyMaxGap p m (p/2-u) = ramseyMaxGap p m u := by
+  apply le_antisymm (max_reflect_le hp hm u)
+  have h := max_reflect_le hp hm (p/2-u)
+  rwa [show p/2-(p/2-u) = u by ring] at h
+
+private theorem reused_gap_value {p q sample reference num den : ℕ}
+    (hp : 0 < p) (hq : 0 < q)
+    (hRatio : sample*q = reference*p ∨ sample*q+reference*p = 5*p*q)
+    (hGap : ratMaxGap q 21 ((reference : ℚ)/10) = (num : ℚ)/den) :
+    ratMaxGap p 21 ((sample : ℚ)/10) = ((p : ℚ)/q)*((num : ℚ)/den) := by
+  let s : ℝ := (p : ℝ)/q
+  have hpR : 0 < (p : ℝ) := by exact_mod_cast hp
+  have hqR : 0 < (q : ℝ) := by exact_mod_cast hq
+  have hs : 0 < s := div_pos hpR hqR
+  have hPeriod : s*(q : ℝ) = p := by dsimp [s]; field_simp
+  have hm : 0 < (21 : ℕ) := by decide
+  have hScale := ramsey_max_scale s q 21 ((reference : ℝ)/10) hs
+    (by
+      refine ⟨q, ?_⟩
+      rintro _ ⟨β,rfl⟩
+      exact gap_le_period hqR _ hm _ _)
+  rw [hPeriod] at hScale
+  have hReal :
+      ramseyMaxGap p 21 ((sample : ℝ)/10) =
+        s*ramseyMaxGap q 21 ((reference : ℝ)/10) := by
+    rcases hRatio with h | h
+    · have h' : (sample : ℝ)*(q : ℝ) = (reference : ℝ)*(p : ℝ) := by exact_mod_cast h
+      rw [← hScale]
+      congr 1
+      dsimp [s]
+      field_simp
+      linarith
+    · have h' : (sample : ℝ)*(q : ℝ)+(reference : ℝ)*(p : ℝ) =
+          5*(p : ℝ)*(q : ℝ) := by exact_mod_cast h
+      rw [← hScale, ← max_reflect_eq hpR hm (s*((reference : ℝ)/10))]
+      congr 1
+      dsimp [s]
+      field_simp
+      linarith
+  apply Rat.cast_injective (α := ℝ)
+  have hCast := congrArg (fun x : ℚ => (x : ℝ)) hGap
+  push_cast at hCast ⊢
+  have hP := cast_rat_maxGap (p := (p : ℚ)) (by exact_mod_cast hp) hm ((sample : ℚ)/10)
+  have hQ := cast_rat_maxGap (p := (q : ℚ)) (by exact_mod_cast hq) hm ((reference : ℚ)/10)
+  push_cast at hP hQ
+  rw [hP, hReal, ← hQ, hCast]
+
+private theorem CompactGapCertificate.sound {representatives : Array GapRepresentative}
+    (hRepresentatives : ∀ v ∈ representatives.toList, v.valid = true)
+    {p sample : ℕ} (hp : 9 ≤ p) (cert : CompactGapCertificate)
+    (hv : cert.valid representatives p sample = true) :
+    match cert.gap with
+      | none => ¬ ratMaxGap p 21 ((sample : ℚ)/10) ≤ ((p-1)/4 : ℕ)
+      | some value => ratMaxGap p 21 ((sample : ℚ)/10) = value ∧ value ≤ ((p-1)/4 : ℕ) := by
+  cases cert with
+  | rejected i j w =>
+    exact GapCertificate.sound hp (.rejected i j w) hv
+  | byReference num den index =>
+    simp only [CompactGapCertificate.valid] at hv
+    cases hIndex : representatives[index]? with
+    | none => simp [hIndex] at hv
+    | some v =>
+      rw [hIndex] at hv
+      simp only [Option.any_some, decide_eq_true_eq] at hv
+      obtain ⟨hd,hBound,hRatio,hEq⟩ := hv
+      have hMem : v ∈ representatives.toList := by
+        obtain ⟨hi, h⟩ := Array.getElem?_eq_some_iff.mp hIndex
+        rw [← h]
+        exact Array.getElem_mem_toList hi
+      have hRef := hRepresentatives v hMem
+      simp only [GapRepresentative.valid, Bool.and_eq_true, decide_eq_true_eq] at hRef
+      have hValid := (GapCertificate.sound hRef.1 (.accepted v.numerator v.denominator
+        v.left v.right v.shift) hRef.2).1
+      have hDen : 0 < v.denominator := by
+        have h := hRef.2
+        simp only [GapCertificate.valid, Bool.and_eq_true, decide_eq_true_eq] at h
+        exact h.1.1.1
+      change _ = (num : ℚ)/den ∧ (num : ℚ)/den ≤ _
+      refine ⟨?_, (div_le_iff₀ (by exact_mod_cast hd : (0:ℚ) < den)).mpr
+        (by exact_mod_cast hBound)⟩
+      rw [reused_gap_value (by omega : 0 < p) (by omega : 0 < v.period) hRatio hValid]
+      have hx : (num : ℚ)*(v.period : ℚ)*(v.denominator : ℚ) =
+          (p : ℚ)*(v.numerator : ℚ)*(den : ℚ) := by exact_mod_cast hEq
+      have hpQ : (v.period : ℚ) ≠ 0 := by exact_mod_cast (by omega : v.period ≠ 0)
+      have hdQ : (den : ℚ) ≠ 0 := by exact_mod_cast hd.ne'
+      have hRefDenQ : (v.denominator : ℚ) ≠ 0 := by exact_mod_cast hDen.ne'
+      field_simp
+      nlinarith
+
+private theorem gapRow_valid_at {representatives : Array GapRepresentative} {p sample : ℕ} {certificates : List CompactGapCertificate}
+    (hv : compactGapRowValid representatives p certificates = true) (hs : sample < 5*p) :
+    ∃ h : sample < certificates.length, (certificates[sample]'h).valid representatives p sample = true := by
+  simp only [compactGapRowValid, compactGapChunkValid, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hv
   have h : sample < certificates.length := by rwa [hv.1]
   refine ⟨h, hv.2 (certificates[sample], sample) ?_⟩
   exact List.mk_mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem h)
 
-private def tableGap (certificates : ℕ → List GapCertificate) (p sample : ℕ) : Option ℚ :=
-  ((certificates p)[sample]?).bind GapCertificate.gap
+private def tableGap (certificates : ℕ → List CompactGapCertificate) (p sample : ℕ) : Option ℚ :=
+  ((certificates p)[sample]?).bind CompactGapCertificate.gap
 
-private theorem ratScreen_eq_of_verified_rows (certificates : ℕ → List GapCertificate)
-    (hVerified : ∀ p ∈ Finset.Icc 9 65, gapRowValid p (certificates p) = true) :
+private theorem ratScreen_eq_of_verified_rows (representatives : Array GapRepresentative)
+    (hRepresentatives : ∀ v ∈ representatives.toList, v.valid = true)
+    (certificates : ℕ → List CompactGapCertificate)
+    (hVerified : ∀ p ∈ Finset.Icc 9 65, compactGapRowValid representatives p (certificates p) = true) :
     ratScreen = screenFromTable (tableGap certificates) := by
   apply screenFromTable_eq
   intro p hp sample hs
@@ -1730,7 +1969,7 @@ private theorem ratScreen_eq_of_verified_rows (certificates : ℕ → List GapCe
   have hGap : tableGap certificates p sample = (certificates p)[sample].gap := by
     simp only [tableGap, List.getElem?_eq_getElem hi, Option.bind_some]
   rw [hGap]
-  exact GapCertificate.sound hp' _ hv
+  exact CompactGapCertificate.sound hRepresentatives hp' _ hv
 
 private def intervalsFromTable (gaps : ℕ → ℕ → Option ℚ) : List (ℕ × ℕ × ℚ × ℚ) :=
   (List.range 66).flatMap fun p =>
@@ -1818,472 +2057,473 @@ private theorem rationalRemainder_of_coverage_checks
     obtain ⟨j,hj,hEq⟩ := List.mem_iff_getElem.mp hItem
     exact ⟨j,hj,hEq.symm ▸ hCover⟩
 
+
 private theorem concreteIntervalRow0 :
     (if 9 ≤ 0 then
       (List.range (5*0)).filterMap fun sample =>
-        (tableGap ramseyGapRows 0 sample).map (intervalFromGap 0 sample)
+        (tableGap ramseyCompactGapRows 0 sample).map (intervalFromGap 0 sample)
       else []) = (ramseyIntervalsFor 0).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow1 :
     (if 9 ≤ 1 then
       (List.range (5*1)).filterMap fun sample =>
-        (tableGap ramseyGapRows 1 sample).map (intervalFromGap 1 sample)
+        (tableGap ramseyCompactGapRows 1 sample).map (intervalFromGap 1 sample)
       else []) = (ramseyIntervalsFor 1).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow2 :
     (if 9 ≤ 2 then
       (List.range (5*2)).filterMap fun sample =>
-        (tableGap ramseyGapRows 2 sample).map (intervalFromGap 2 sample)
+        (tableGap ramseyCompactGapRows 2 sample).map (intervalFromGap 2 sample)
       else []) = (ramseyIntervalsFor 2).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow3 :
     (if 9 ≤ 3 then
       (List.range (5*3)).filterMap fun sample =>
-        (tableGap ramseyGapRows 3 sample).map (intervalFromGap 3 sample)
+        (tableGap ramseyCompactGapRows 3 sample).map (intervalFromGap 3 sample)
       else []) = (ramseyIntervalsFor 3).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow4 :
     (if 9 ≤ 4 then
       (List.range (5*4)).filterMap fun sample =>
-        (tableGap ramseyGapRows 4 sample).map (intervalFromGap 4 sample)
+        (tableGap ramseyCompactGapRows 4 sample).map (intervalFromGap 4 sample)
       else []) = (ramseyIntervalsFor 4).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow5 :
     (if 9 ≤ 5 then
       (List.range (5*5)).filterMap fun sample =>
-        (tableGap ramseyGapRows 5 sample).map (intervalFromGap 5 sample)
+        (tableGap ramseyCompactGapRows 5 sample).map (intervalFromGap 5 sample)
       else []) = (ramseyIntervalsFor 5).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow6 :
     (if 9 ≤ 6 then
       (List.range (5*6)).filterMap fun sample =>
-        (tableGap ramseyGapRows 6 sample).map (intervalFromGap 6 sample)
+        (tableGap ramseyCompactGapRows 6 sample).map (intervalFromGap 6 sample)
       else []) = (ramseyIntervalsFor 6).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow7 :
     (if 9 ≤ 7 then
       (List.range (5*7)).filterMap fun sample =>
-        (tableGap ramseyGapRows 7 sample).map (intervalFromGap 7 sample)
+        (tableGap ramseyCompactGapRows 7 sample).map (intervalFromGap 7 sample)
       else []) = (ramseyIntervalsFor 7).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow8 :
     (if 9 ≤ 8 then
       (List.range (5*8)).filterMap fun sample =>
-        (tableGap ramseyGapRows 8 sample).map (intervalFromGap 8 sample)
+        (tableGap ramseyCompactGapRows 8 sample).map (intervalFromGap 8 sample)
       else []) = (ramseyIntervalsFor 8).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow9 :
     (if 9 ≤ 9 then
       (List.range (5*9)).filterMap fun sample =>
-        (tableGap ramseyGapRows 9 sample).map (intervalFromGap 9 sample)
+        (tableGap ramseyCompactGapRows 9 sample).map (intervalFromGap 9 sample)
       else []) = (ramseyIntervalsFor 9).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow10 :
     (if 9 ≤ 10 then
       (List.range (5*10)).filterMap fun sample =>
-        (tableGap ramseyGapRows 10 sample).map (intervalFromGap 10 sample)
+        (tableGap ramseyCompactGapRows 10 sample).map (intervalFromGap 10 sample)
       else []) = (ramseyIntervalsFor 10).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow11 :
     (if 9 ≤ 11 then
       (List.range (5*11)).filterMap fun sample =>
-        (tableGap ramseyGapRows 11 sample).map (intervalFromGap 11 sample)
+        (tableGap ramseyCompactGapRows 11 sample).map (intervalFromGap 11 sample)
       else []) = (ramseyIntervalsFor 11).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow12 :
     (if 9 ≤ 12 then
       (List.range (5*12)).filterMap fun sample =>
-        (tableGap ramseyGapRows 12 sample).map (intervalFromGap 12 sample)
+        (tableGap ramseyCompactGapRows 12 sample).map (intervalFromGap 12 sample)
       else []) = (ramseyIntervalsFor 12).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow13 :
     (if 9 ≤ 13 then
       (List.range (5*13)).filterMap fun sample =>
-        (tableGap ramseyGapRows 13 sample).map (intervalFromGap 13 sample)
+        (tableGap ramseyCompactGapRows 13 sample).map (intervalFromGap 13 sample)
       else []) = (ramseyIntervalsFor 13).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow14 :
     (if 9 ≤ 14 then
       (List.range (5*14)).filterMap fun sample =>
-        (tableGap ramseyGapRows 14 sample).map (intervalFromGap 14 sample)
+        (tableGap ramseyCompactGapRows 14 sample).map (intervalFromGap 14 sample)
       else []) = (ramseyIntervalsFor 14).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow15 :
     (if 9 ≤ 15 then
       (List.range (5*15)).filterMap fun sample =>
-        (tableGap ramseyGapRows 15 sample).map (intervalFromGap 15 sample)
+        (tableGap ramseyCompactGapRows 15 sample).map (intervalFromGap 15 sample)
       else []) = (ramseyIntervalsFor 15).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow16 :
     (if 9 ≤ 16 then
       (List.range (5*16)).filterMap fun sample =>
-        (tableGap ramseyGapRows 16 sample).map (intervalFromGap 16 sample)
+        (tableGap ramseyCompactGapRows 16 sample).map (intervalFromGap 16 sample)
       else []) = (ramseyIntervalsFor 16).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow17 :
     (if 9 ≤ 17 then
       (List.range (5*17)).filterMap fun sample =>
-        (tableGap ramseyGapRows 17 sample).map (intervalFromGap 17 sample)
+        (tableGap ramseyCompactGapRows 17 sample).map (intervalFromGap 17 sample)
       else []) = (ramseyIntervalsFor 17).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow18 :
     (if 9 ≤ 18 then
       (List.range (5*18)).filterMap fun sample =>
-        (tableGap ramseyGapRows 18 sample).map (intervalFromGap 18 sample)
+        (tableGap ramseyCompactGapRows 18 sample).map (intervalFromGap 18 sample)
       else []) = (ramseyIntervalsFor 18).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow19 :
     (if 9 ≤ 19 then
       (List.range (5*19)).filterMap fun sample =>
-        (tableGap ramseyGapRows 19 sample).map (intervalFromGap 19 sample)
+        (tableGap ramseyCompactGapRows 19 sample).map (intervalFromGap 19 sample)
       else []) = (ramseyIntervalsFor 19).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow20 :
     (if 9 ≤ 20 then
       (List.range (5*20)).filterMap fun sample =>
-        (tableGap ramseyGapRows 20 sample).map (intervalFromGap 20 sample)
+        (tableGap ramseyCompactGapRows 20 sample).map (intervalFromGap 20 sample)
       else []) = (ramseyIntervalsFor 20).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow21 :
     (if 9 ≤ 21 then
       (List.range (5*21)).filterMap fun sample =>
-        (tableGap ramseyGapRows 21 sample).map (intervalFromGap 21 sample)
+        (tableGap ramseyCompactGapRows 21 sample).map (intervalFromGap 21 sample)
       else []) = (ramseyIntervalsFor 21).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow22 :
     (if 9 ≤ 22 then
       (List.range (5*22)).filterMap fun sample =>
-        (tableGap ramseyGapRows 22 sample).map (intervalFromGap 22 sample)
+        (tableGap ramseyCompactGapRows 22 sample).map (intervalFromGap 22 sample)
       else []) = (ramseyIntervalsFor 22).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow23 :
     (if 9 ≤ 23 then
       (List.range (5*23)).filterMap fun sample =>
-        (tableGap ramseyGapRows 23 sample).map (intervalFromGap 23 sample)
+        (tableGap ramseyCompactGapRows 23 sample).map (intervalFromGap 23 sample)
       else []) = (ramseyIntervalsFor 23).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow24 :
     (if 9 ≤ 24 then
       (List.range (5*24)).filterMap fun sample =>
-        (tableGap ramseyGapRows 24 sample).map (intervalFromGap 24 sample)
+        (tableGap ramseyCompactGapRows 24 sample).map (intervalFromGap 24 sample)
       else []) = (ramseyIntervalsFor 24).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow25 :
     (if 9 ≤ 25 then
       (List.range (5*25)).filterMap fun sample =>
-        (tableGap ramseyGapRows 25 sample).map (intervalFromGap 25 sample)
+        (tableGap ramseyCompactGapRows 25 sample).map (intervalFromGap 25 sample)
       else []) = (ramseyIntervalsFor 25).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow26 :
     (if 9 ≤ 26 then
       (List.range (5*26)).filterMap fun sample =>
-        (tableGap ramseyGapRows 26 sample).map (intervalFromGap 26 sample)
+        (tableGap ramseyCompactGapRows 26 sample).map (intervalFromGap 26 sample)
       else []) = (ramseyIntervalsFor 26).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow27 :
     (if 9 ≤ 27 then
       (List.range (5*27)).filterMap fun sample =>
-        (tableGap ramseyGapRows 27 sample).map (intervalFromGap 27 sample)
+        (tableGap ramseyCompactGapRows 27 sample).map (intervalFromGap 27 sample)
       else []) = (ramseyIntervalsFor 27).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow28 :
     (if 9 ≤ 28 then
       (List.range (5*28)).filterMap fun sample =>
-        (tableGap ramseyGapRows 28 sample).map (intervalFromGap 28 sample)
+        (tableGap ramseyCompactGapRows 28 sample).map (intervalFromGap 28 sample)
       else []) = (ramseyIntervalsFor 28).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow29 :
     (if 9 ≤ 29 then
       (List.range (5*29)).filterMap fun sample =>
-        (tableGap ramseyGapRows 29 sample).map (intervalFromGap 29 sample)
+        (tableGap ramseyCompactGapRows 29 sample).map (intervalFromGap 29 sample)
       else []) = (ramseyIntervalsFor 29).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow30 :
     (if 9 ≤ 30 then
       (List.range (5*30)).filterMap fun sample =>
-        (tableGap ramseyGapRows 30 sample).map (intervalFromGap 30 sample)
+        (tableGap ramseyCompactGapRows 30 sample).map (intervalFromGap 30 sample)
       else []) = (ramseyIntervalsFor 30).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow31 :
     (if 9 ≤ 31 then
       (List.range (5*31)).filterMap fun sample =>
-        (tableGap ramseyGapRows 31 sample).map (intervalFromGap 31 sample)
+        (tableGap ramseyCompactGapRows 31 sample).map (intervalFromGap 31 sample)
       else []) = (ramseyIntervalsFor 31).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow32 :
     (if 9 ≤ 32 then
       (List.range (5*32)).filterMap fun sample =>
-        (tableGap ramseyGapRows 32 sample).map (intervalFromGap 32 sample)
+        (tableGap ramseyCompactGapRows 32 sample).map (intervalFromGap 32 sample)
       else []) = (ramseyIntervalsFor 32).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow33 :
     (if 9 ≤ 33 then
       (List.range (5*33)).filterMap fun sample =>
-        (tableGap ramseyGapRows 33 sample).map (intervalFromGap 33 sample)
+        (tableGap ramseyCompactGapRows 33 sample).map (intervalFromGap 33 sample)
       else []) = (ramseyIntervalsFor 33).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow34 :
     (if 9 ≤ 34 then
       (List.range (5*34)).filterMap fun sample =>
-        (tableGap ramseyGapRows 34 sample).map (intervalFromGap 34 sample)
+        (tableGap ramseyCompactGapRows 34 sample).map (intervalFromGap 34 sample)
       else []) = (ramseyIntervalsFor 34).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow35 :
     (if 9 ≤ 35 then
       (List.range (5*35)).filterMap fun sample =>
-        (tableGap ramseyGapRows 35 sample).map (intervalFromGap 35 sample)
+        (tableGap ramseyCompactGapRows 35 sample).map (intervalFromGap 35 sample)
       else []) = (ramseyIntervalsFor 35).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow36 :
     (if 9 ≤ 36 then
       (List.range (5*36)).filterMap fun sample =>
-        (tableGap ramseyGapRows 36 sample).map (intervalFromGap 36 sample)
+        (tableGap ramseyCompactGapRows 36 sample).map (intervalFromGap 36 sample)
       else []) = (ramseyIntervalsFor 36).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow37 :
     (if 9 ≤ 37 then
       (List.range (5*37)).filterMap fun sample =>
-        (tableGap ramseyGapRows 37 sample).map (intervalFromGap 37 sample)
+        (tableGap ramseyCompactGapRows 37 sample).map (intervalFromGap 37 sample)
       else []) = (ramseyIntervalsFor 37).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow38 :
     (if 9 ≤ 38 then
       (List.range (5*38)).filterMap fun sample =>
-        (tableGap ramseyGapRows 38 sample).map (intervalFromGap 38 sample)
+        (tableGap ramseyCompactGapRows 38 sample).map (intervalFromGap 38 sample)
       else []) = (ramseyIntervalsFor 38).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow39 :
     (if 9 ≤ 39 then
       (List.range (5*39)).filterMap fun sample =>
-        (tableGap ramseyGapRows 39 sample).map (intervalFromGap 39 sample)
+        (tableGap ramseyCompactGapRows 39 sample).map (intervalFromGap 39 sample)
       else []) = (ramseyIntervalsFor 39).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow40 :
     (if 9 ≤ 40 then
       (List.range (5*40)).filterMap fun sample =>
-        (tableGap ramseyGapRows 40 sample).map (intervalFromGap 40 sample)
+        (tableGap ramseyCompactGapRows 40 sample).map (intervalFromGap 40 sample)
       else []) = (ramseyIntervalsFor 40).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow41 :
     (if 9 ≤ 41 then
       (List.range (5*41)).filterMap fun sample =>
-        (tableGap ramseyGapRows 41 sample).map (intervalFromGap 41 sample)
+        (tableGap ramseyCompactGapRows 41 sample).map (intervalFromGap 41 sample)
       else []) = (ramseyIntervalsFor 41).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow42 :
     (if 9 ≤ 42 then
       (List.range (5*42)).filterMap fun sample =>
-        (tableGap ramseyGapRows 42 sample).map (intervalFromGap 42 sample)
+        (tableGap ramseyCompactGapRows 42 sample).map (intervalFromGap 42 sample)
       else []) = (ramseyIntervalsFor 42).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow43 :
     (if 9 ≤ 43 then
       (List.range (5*43)).filterMap fun sample =>
-        (tableGap ramseyGapRows 43 sample).map (intervalFromGap 43 sample)
+        (tableGap ramseyCompactGapRows 43 sample).map (intervalFromGap 43 sample)
       else []) = (ramseyIntervalsFor 43).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow44 :
     (if 9 ≤ 44 then
       (List.range (5*44)).filterMap fun sample =>
-        (tableGap ramseyGapRows 44 sample).map (intervalFromGap 44 sample)
+        (tableGap ramseyCompactGapRows 44 sample).map (intervalFromGap 44 sample)
       else []) = (ramseyIntervalsFor 44).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow45 :
     (if 9 ≤ 45 then
       (List.range (5*45)).filterMap fun sample =>
-        (tableGap ramseyGapRows 45 sample).map (intervalFromGap 45 sample)
+        (tableGap ramseyCompactGapRows 45 sample).map (intervalFromGap 45 sample)
       else []) = (ramseyIntervalsFor 45).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow46 :
     (if 9 ≤ 46 then
       (List.range (5*46)).filterMap fun sample =>
-        (tableGap ramseyGapRows 46 sample).map (intervalFromGap 46 sample)
+        (tableGap ramseyCompactGapRows 46 sample).map (intervalFromGap 46 sample)
       else []) = (ramseyIntervalsFor 46).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow47 :
     (if 9 ≤ 47 then
       (List.range (5*47)).filterMap fun sample =>
-        (tableGap ramseyGapRows 47 sample).map (intervalFromGap 47 sample)
+        (tableGap ramseyCompactGapRows 47 sample).map (intervalFromGap 47 sample)
       else []) = (ramseyIntervalsFor 47).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow48 :
     (if 9 ≤ 48 then
       (List.range (5*48)).filterMap fun sample =>
-        (tableGap ramseyGapRows 48 sample).map (intervalFromGap 48 sample)
+        (tableGap ramseyCompactGapRows 48 sample).map (intervalFromGap 48 sample)
       else []) = (ramseyIntervalsFor 48).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow49 :
     (if 9 ≤ 49 then
       (List.range (5*49)).filterMap fun sample =>
-        (tableGap ramseyGapRows 49 sample).map (intervalFromGap 49 sample)
+        (tableGap ramseyCompactGapRows 49 sample).map (intervalFromGap 49 sample)
       else []) = (ramseyIntervalsFor 49).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow50 :
     (if 9 ≤ 50 then
       (List.range (5*50)).filterMap fun sample =>
-        (tableGap ramseyGapRows 50 sample).map (intervalFromGap 50 sample)
+        (tableGap ramseyCompactGapRows 50 sample).map (intervalFromGap 50 sample)
       else []) = (ramseyIntervalsFor 50).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow51 :
     (if 9 ≤ 51 then
       (List.range (5*51)).filterMap fun sample =>
-        (tableGap ramseyGapRows 51 sample).map (intervalFromGap 51 sample)
+        (tableGap ramseyCompactGapRows 51 sample).map (intervalFromGap 51 sample)
       else []) = (ramseyIntervalsFor 51).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow52 :
     (if 9 ≤ 52 then
       (List.range (5*52)).filterMap fun sample =>
-        (tableGap ramseyGapRows 52 sample).map (intervalFromGap 52 sample)
+        (tableGap ramseyCompactGapRows 52 sample).map (intervalFromGap 52 sample)
       else []) = (ramseyIntervalsFor 52).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow53 :
     (if 9 ≤ 53 then
       (List.range (5*53)).filterMap fun sample =>
-        (tableGap ramseyGapRows 53 sample).map (intervalFromGap 53 sample)
+        (tableGap ramseyCompactGapRows 53 sample).map (intervalFromGap 53 sample)
       else []) = (ramseyIntervalsFor 53).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow54 :
     (if 9 ≤ 54 then
       (List.range (5*54)).filterMap fun sample =>
-        (tableGap ramseyGapRows 54 sample).map (intervalFromGap 54 sample)
+        (tableGap ramseyCompactGapRows 54 sample).map (intervalFromGap 54 sample)
       else []) = (ramseyIntervalsFor 54).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow55 :
     (if 9 ≤ 55 then
       (List.range (5*55)).filterMap fun sample =>
-        (tableGap ramseyGapRows 55 sample).map (intervalFromGap 55 sample)
+        (tableGap ramseyCompactGapRows 55 sample).map (intervalFromGap 55 sample)
       else []) = (ramseyIntervalsFor 55).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow56 :
     (if 9 ≤ 56 then
       (List.range (5*56)).filterMap fun sample =>
-        (tableGap ramseyGapRows 56 sample).map (intervalFromGap 56 sample)
+        (tableGap ramseyCompactGapRows 56 sample).map (intervalFromGap 56 sample)
       else []) = (ramseyIntervalsFor 56).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow57 :
     (if 9 ≤ 57 then
       (List.range (5*57)).filterMap fun sample =>
-        (tableGap ramseyGapRows 57 sample).map (intervalFromGap 57 sample)
+        (tableGap ramseyCompactGapRows 57 sample).map (intervalFromGap 57 sample)
       else []) = (ramseyIntervalsFor 57).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow58 :
     (if 9 ≤ 58 then
       (List.range (5*58)).filterMap fun sample =>
-        (tableGap ramseyGapRows 58 sample).map (intervalFromGap 58 sample)
+        (tableGap ramseyCompactGapRows 58 sample).map (intervalFromGap 58 sample)
       else []) = (ramseyIntervalsFor 58).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow59 :
     (if 9 ≤ 59 then
       (List.range (5*59)).filterMap fun sample =>
-        (tableGap ramseyGapRows 59 sample).map (intervalFromGap 59 sample)
+        (tableGap ramseyCompactGapRows 59 sample).map (intervalFromGap 59 sample)
       else []) = (ramseyIntervalsFor 59).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow60 :
     (if 9 ≤ 60 then
       (List.range (5*60)).filterMap fun sample =>
-        (tableGap ramseyGapRows 60 sample).map (intervalFromGap 60 sample)
+        (tableGap ramseyCompactGapRows 60 sample).map (intervalFromGap 60 sample)
       else []) = (ramseyIntervalsFor 60).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow61 :
     (if 9 ≤ 61 then
       (List.range (5*61)).filterMap fun sample =>
-        (tableGap ramseyGapRows 61 sample).map (intervalFromGap 61 sample)
+        (tableGap ramseyCompactGapRows 61 sample).map (intervalFromGap 61 sample)
       else []) = (ramseyIntervalsFor 61).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow62 :
     (if 9 ≤ 62 then
       (List.range (5*62)).filterMap fun sample =>
-        (tableGap ramseyGapRows 62 sample).map (intervalFromGap 62 sample)
+        (tableGap ramseyCompactGapRows 62 sample).map (intervalFromGap 62 sample)
       else []) = (ramseyIntervalsFor 62).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow63 :
     (if 9 ≤ 63 then
       (List.range (5*63)).filterMap fun sample =>
-        (tableGap ramseyGapRows 63 sample).map (intervalFromGap 63 sample)
+        (tableGap ramseyCompactGapRows 63 sample).map (intervalFromGap 63 sample)
       else []) = (ramseyIntervalsFor 63).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow64 :
     (if 9 ≤ 64 then
       (List.range (5*64)).filterMap fun sample =>
-        (tableGap ramseyGapRows 64 sample).map (intervalFromGap 64 sample)
+        (tableGap ramseyCompactGapRows 64 sample).map (intervalFromGap 64 sample)
       else []) = (ramseyIntervalsFor 64).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRow65 :
     (if 9 ≤ 65 then
       (List.range (5*65)).filterMap fun sample =>
-        (tableGap ramseyGapRows 65 sample).map (intervalFromGap 65 sample)
+        (tableGap ramseyCompactGapRows 65 sample).map (intervalFromGap 65 sample)
       else []) = (ramseyIntervalsFor 65).map CoverageInterval.rational := by
   decide +kernel
 
 private theorem concreteIntervalRows (p : ℕ) (hp : p < 66) :
     (if 9 ≤ p then
       (List.range (5*p)).filterMap fun sample =>
-        (tableGap ramseyGapRows p sample).map (intervalFromGap p sample)
+        (tableGap ramseyCompactGapRows p sample).map (intervalFromGap p sample)
       else []) = (ramseyIntervalsFor p).map CoverageInterval.rational := by
   interval_cases p
   · exact concreteIntervalRow0
@@ -2358,8 +2598,11 @@ private theorem concreteExceptions :
   decide +kernel
 
 theorem wishpool_solution : wishpool_target_prop := by
-  have hScreen := ratScreen_eq_of_verified_rows ramseyGapRows (fun p hp =>
-    ramseyGapRows_valid p (Finset.mem_Icc.mp hp).1 (Finset.mem_Icc.mp hp).2)
+  have hValid : ∀ v ∈ ramseyRepresentatives.toList, v.valid = true :=
+    List.all_eq_true.mp ramseyRepresentativeListValid
+  have hScreen := ratScreen_eq_of_verified_rows ramseyRepresentatives hValid
+    ramseyCompactGapRows (fun p hp =>
+    ramseyCompactGapRows_valid p (Finset.mem_Icc.mp hp).1 (Finset.mem_Icc.mp hp).2)
   rw [intervalsFromTable_eq, intervalsFromTable_eq_map _ _ concreteIntervalRows] at hScreen
   change ratScreen = (ramseyIntervals.map CoverageInterval.rational).toFinset at hScreen
   apply finiteVerification_of_screen _ hScreen pair_card ramseyIntervals_card

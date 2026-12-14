@@ -1,0 +1,56 @@
+import RamseyGapCheck
+
+structure GapRepresentative where
+  period : ℕ
+  sample : ℕ
+  numerator : ℕ
+  denominator : ℕ
+  left : ℕ
+  right : ℕ
+  shift : ℕ
+
+def GapRepresentative.valid (v : GapRepresentative) : Bool :=
+  decide (9 ≤ v.period) &&
+    (GapCertificate.accepted v.numerator v.denominator v.left v.right v.shift).valid
+      v.period v.sample
+
+inductive CompactGapCertificate where
+  | byReference (numerator denominator index : ℕ)
+  | rejected (left right shift : ℕ)
+
+def CompactGapCertificate.gap : CompactGapCertificate → Option ℚ
+  | .byReference num den _ => some ((num : ℚ)/den)
+  | .rejected _ _ _ => none
+
+def CompactGapCertificate.valid (representatives : Array GapRepresentative)
+    (p sample : ℕ) : CompactGapCertificate → Bool
+  | .byReference num den index =>
+      (representatives[index]?).any fun v =>
+        decide (0 < den ∧ num ≤ ((p-1)/4)*den ∧
+          (sample*v.period = v.sample*p ∨ sample*v.period+v.sample*p = 5*p*v.period) ∧
+          num*v.period*v.denominator = p*v.numerator*den)
+  | .rejected i j w => (GapCertificate.rejected i j w).valid p sample
+
+def compactGapChunkValid (representatives : Array GapRepresentative) (p start : ℕ)
+    (certificates : List CompactGapCertificate) : Bool :=
+  (certificates.zipIdx start).all (fun (cert,sample) => cert.valid representatives p sample)
+
+def compactGapRowValid (representatives : Array GapRepresentative) (p : ℕ)
+    (certificates : List CompactGapCertificate) : Bool :=
+  decide (certificates.length = 5*p) && compactGapChunkValid representatives p 0 certificates
+
+theorem compactGapChunk_append {representatives : Array GapRepresentative} {p start : ℕ}
+    {left right : List CompactGapCertificate}
+    (hl : compactGapChunkValid representatives p start left = true)
+    (hr : compactGapChunkValid representatives p (start+left.length) right = true) :
+    compactGapChunkValid representatives p start (left++right) = true := by
+  unfold compactGapChunkValid at *
+  rw [List.zipIdx_append, List.all_append, hl, hr]
+  rfl
+
+theorem compactGapRow_of_chunk {representatives : Array GapRepresentative} {p : ℕ}
+    {certificates : List CompactGapCertificate}
+    (hLength : certificates.length = 5*p)
+    (hChecked : compactGapChunkValid representatives p 0 certificates = true) :
+    compactGapRowValid representatives p certificates = true := by
+  simp [compactGapRowValid,hLength,hChecked]
