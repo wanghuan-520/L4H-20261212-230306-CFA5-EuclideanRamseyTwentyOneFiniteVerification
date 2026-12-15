@@ -1,5 +1,5 @@
 -- This dependency keeps certificate checks sequential in the bounded build environment.
-import Rotation
+import NormalizedCells
 
 structure GapRepresentative where
   period : ℕ
@@ -57,19 +57,19 @@ theorem compactGapRow_of_chunk {representatives : Array GapRepresentative} {p : 
   simp [compactGapRowValid,hLength,hChecked]
 
 def representativeBlock (v : GapRepresentative) (s n : ℕ) : Bool :=
-  halfBlock v.period v.sample v.numerator v.denominator s n
+  normalizedBlock v.period v.sample v.numerator v.denominator s n
 
 theorem packedRepresentative_sound (v : GapRepresentative) (s n : ℕ) (codes : List ℕ)
     (hp : 0 < v.period)
-    (h : halfPackedBlock v.period v.sample v.numerator v.denominator s n codes = true) :
+    (h : normalizedPackedBlock v.period v.sample v.numerator v.denominator s n codes = true) :
     representativeBlock v s n = true :=
-  halfPackedBlock_sound hp h
+  normalizedPackedBlock_sound hp h
 
 theorem representativeBlock_append (v : GapRepresentative) (s m n : ℕ)
     (h₁ : representativeBlock v s m = true)
     (h₂ : representativeBlock v (s+m) n = true) :
     representativeBlock v s (m+n) = true :=
-  halfBlock_append v.period v.sample v.numerator v.denominator s m n h₁ h₂
+  normalizedBlock_append v.period v.sample v.numerator v.denominator s m n h₁ h₂
 
 theorem representative_valid_of_blocks (v : GapRepresentative)
     (hPeriod : decide (9 ≤ v.period) = true)
@@ -83,5 +83,6 @@ theorem representative_valid_of_blocks (v : GapRepresentative)
     v.valid = true := by
   simp only [GapRepresentative.valid, GapCertificate.valid, natUpper]
   rw [hPeriod, hBounds, hWitness, hZero]
-  rw [allCells_of_halfBlock (of_decide_eq_true hPeriod) hCells]
+  rw [allCells_of_halfBlock (of_decide_eq_true hPeriod)
+    (halfBlock_of_normalized (by have := of_decide_eq_true hPeriod; omega) hCells)]
   rfl
