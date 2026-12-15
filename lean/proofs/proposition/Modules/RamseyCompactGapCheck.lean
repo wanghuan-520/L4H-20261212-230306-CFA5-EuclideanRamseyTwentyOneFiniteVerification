@@ -1,5 +1,5 @@
 -- This dependency keeps certificate checks sequential in the bounded build environment.
-import RamseyGapCheck
+import Chain
 
 structure GapRepresentative where
   period : ℕ
@@ -61,6 +61,12 @@ def representativeBlock (v : GapRepresentative) (s n : ℕ) : Bool :=
     (List.range j).flatMap fun i =>
       (List.range (j-i)).map fun w => (i,j,w)).all fun (i,j,w) =>
         natCellBound v.period v.sample i j w (v.numerator*(10*(j-i))/v.denominator))
+
+theorem packedRepresentative_sound (v : GapRepresentative) (s n : ℕ) (codes : List ℕ)
+    (hp : 0 < v.period)
+    (h : packedBlockBound v.period v.sample v.numerator v.denominator s n codes = true) :
+    representativeBlock v s n = true :=
+  packedBlockBound_sound hp h
 
 theorem representativeBlock_append (v : GapRepresentative) (s m n : ℕ)
     (h₁ : representativeBlock v s m = true)

@@ -42,10 +42,13 @@ def natGapBound (period bound first : ℕ) : ℕ → List ℕ → Bool
   | prev, [] => decide (period+first ≤ bound+prev)
   | prev, next::tail => decide (next ≤ bound+prev) && natGapBound period bound first next tail
 
-def natCellBound (p sample i j w bound : ℕ) : Bool :=
-  match natValues p sample i j w with
+def gapResult (period bound : ℕ) (xs : List ℕ) : Bool :=
+  match xs with
   | [] => false
-  | first :: tail => natGapBound (10*(j-i)*p) bound 0 first tail
+  | first :: tail => natGapBound period bound 0 first tail
+
+def natCellBound (p sample i j w bound : ℕ) : Bool :=
+  gapResult (10*(j-i)*p) bound (natValues p sample i j w)
 
 def natUpper (p sample num den : ℕ) : Bool :=
   decide (zeroGap p sample * (den : ℤ) ≤ (num : ℤ)*10) &&

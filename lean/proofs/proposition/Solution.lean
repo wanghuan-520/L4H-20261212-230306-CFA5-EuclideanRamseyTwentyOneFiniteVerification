@@ -1516,7 +1516,7 @@ private theorem natCellBound_iff {p sample i j w bound : ℕ}
   cases he : natValues p sample i j w with
   | nil => simp [he] at hCount
   | cons first tail =>
-    simpa only [natCellBound, he] using natGapBound_int (10*(j-i)*p) bound first tail
+    simpa only [natCellBound, gapResult, he] using natGapBound_int (10*(j-i)*p) bound first tail
 
 private theorem natUpper_iff {p sample num den : ℕ} (hp : 9 ≤ p) (hd : 0 < den) :
     natUpper p sample num den = true ↔ intUpper p sample num den = true := by
