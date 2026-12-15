@@ -65,7 +65,7 @@ def packedBlockBound (p sample num den start count : ℕ) (codes : List ℕ) : B
     (cells.zip codes).all (fun ((i,j,w),code) =>
       packedCellBound p sample i j w (num*(10*(j-i))/den) code)
 
-private theorem natSortedPair_gap {xs : List ℕ} (hs : xs.Pairwise (· ≤ ·))
+theorem natSortedPair_gap {xs : List ℕ} (hs : xs.Pairwise (· ≤ ·))
     {a b : ℕ} (hab : (a, b) ∈ xs.zip xs.tail) :
     a ∈ xs ∧ b ∈ xs ∧ a ≤ b ∧ ∀ c ∈ xs, ¬ (a < c ∧ c < b) := by
   induction xs with
@@ -94,7 +94,7 @@ private theorem natSortedPair_gap {xs : List ℕ} (hs : xs.Pairwise (· ≤ ·))
           (fun hc' => hnone c (List.mem_cons.mpr hc') hac)
 
 
-private theorem checkedPairs {xs : List ℕ} {period bound : ℕ}
+theorem checkedPairs {xs : List ℕ} {period bound : ℕ}
     (hcheck : ∀ e ∈ (xs ++ [period]).zip (xs ++ [period]).tail, e.2 ≤ e.1+bound)
     (hn : xs ≠ []) :
     gapResult period bound xs = true := by
@@ -161,7 +161,7 @@ theorem packedCellBound_sound {p sample i j w bound code : ℕ}
   exact chainImpliesGaps res period bound (natValues p sample i j w) hs hm
     (fun t => Nat.mod_lt _ hP) (unpackChain 9 code) hcheck
 
-private theorem zip_has_right {α β : Type*} {xs : List α} {ys : List β}
+theorem zip_has_right {α β : Type*} {xs : List α} {ys : List β}
     (h : xs.length = ys.length) {x : α} (hx : x ∈ xs) :
     ∃ y, (x,y) ∈ xs.zip ys := by
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hx
